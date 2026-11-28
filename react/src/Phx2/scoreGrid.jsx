@@ -274,7 +274,7 @@ export const SONG_COLUMN = {
 };
 // ag-grid's own header (its sort on clicking the label), with a button beside the label that swaps the shared
 // Grade / Plate column to the other (ScoreGrid handles the click; Phx2.css shows it only in compact grids)
-const SWAP_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
+const SWAP_ICON = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
 const swapHeader = (other) => ({
     template: `<div class="ag-cell-label-container" role="presentation">
         <span ref="eMenu" class="ag-header-icon ag-header-cell-menu-button" aria-hidden="true"></span>
@@ -328,7 +328,7 @@ const DEFAULT_COLUMN = { sortable: true, suppressMenu: true, resizable: false };
 // the song, level, grade, plate and score fit without scrolling sideways. Columns not in a grid are skipped.
 const COMPACT_WIDTH = 600;
 // Grade and Plate share one column there (one shown at a time, the same width, so swapping doesn't shift the grid)
-const COMPACT_COLUMNS = { levelNumber: 42, grade: 74, plate: 74, score: 70, scorePlayed: 74, pumbility: 70, rank: 28, points: 84 };
+const COMPACT_COLUMNS = { levelNumber: 42, grade: 80, plate: 80, score: 70, scorePlayed: 74, pumbility: 70, rank: 32, points: 100 };
 // narrower still below this grid width (320px phones), just fitting what's in them, as the columns above
 // and the song's minimum come to more than that; their filters hide the operator
 const TINY_WIDTH = 310;
@@ -378,6 +378,10 @@ const ScoreGrid = forwardRef(function ScoreGrid({ fold: moreFold = NO_FOLD, colu
     // button can say the other, out of sight, still filters)
     const [swapped, setSwapped] = useState(SWAPPING[0]);
     const [filtered, setFiltered] = useState([]);
+    // the grid itself, for its live api (one kept from an event can be a grid since remade, as React's
+    // development mounts are twice); passed on as `ref`, which callers use for its api
+    const agGrid = useRef(null);
+    useImperativeHandle(ref, () => ({ get api() { return agGrid.current?.api; } }), []);
     // measured before the grid first draws, so it starts in the right layout (no flash of the wide one
     // on phones); null until then
     const box = useRef(null);
@@ -403,12 +407,14 @@ const ScoreGrid = forwardRef(function ScoreGrid({ fold: moreFold = NO_FOLD, colu
         }
     }, [width]);
 
-    const api = useRef(null);
+    // the width the grid last gave its layout, which the Grade / Plate swap lays out at again: the grid's own
+    // measure (inside its border), not the box's, which can be either side of COMPACT_WIDTH from it
+    const gridWidth = useRef(null);
     const fitColumns = useCallback(({ api: gridApi, clientWidth }) => {
-        api.current = gridApi;
         if (!clientWidth) {
             return;
         }
+        gridWidth.current = clientWidth;
         const laidOut = layoutColumns(columnDefs, clientWidth, fold, swapped);
         setCompact(clientWidth < COMPACT_WIDTH);
         setTiny(clientWidth < TINY_WIDTH);
@@ -438,12 +444,13 @@ const ScoreGrid = forwardRef(function ScoreGrid({ fold: moreFold = NO_FOLD, colu
     }, [columnDefs, fold, swapped]);
     // rows already drawn take the new height
     useEffect(() => {
-        api.current?.resetRowHeights();
+        agGrid.current?.api?.resetRowHeights();
     }, [compact]);
     // Grade / Plate swapped: laid out again at the same width
     useEffect(() => {
-        if (api.current && box.current) {
-            fitColumns({ api: api.current, clientWidth: box.current.clientWidth });
+        const gridApi = agGrid.current?.api;
+        if (gridApi && gridWidth.current) {
+            fitColumns({ api: gridApi, clientWidth: gridWidth.current });
         }
     }, [swapped]); // eslint-disable-line react-hooks/exhaustive-deps
     // the swap button in the shared column's header (a plain button in ag-grid's header template), beside the
@@ -455,6 +462,30 @@ const ScoreGrid = forwardRef(function ScoreGrid({ fold: moreFold = NO_FOLD, colu
             setSwapped(button.dataset.swap);
         }
     };
+    // on touch screens ag-grid takes a tap anywhere in a header as a sort, and cancels the touch so no click
+    // follows: touches on the swap button are caught on the way down (before the header's own listeners) and
+    // swap it themselves
+    useEffect(() => {
+        const element = box.current;
+        const onTouch = (event) => {
+            const button = event.target.closest?.('.phx2-grid-swap');
+            if (!button) {
+                return;
+            }
+            event.stopPropagation();
+            if (event.type === 'touchend') {
+                // no click after it as well, which would swap it straight back
+                event.preventDefault();
+                setSwapped(button.dataset.swap);
+            }
+        };
+        element.addEventListener('touchstart', onTouch, { capture: true });
+        element.addEventListener('touchend', onTouch, { capture: true, passive: false });
+        return () => {
+            element.removeEventListener('touchstart', onTouch, { capture: true });
+            element.removeEventListener('touchend', onTouch, { capture: true, passive: false });
+        };
+    }, []);
     const hiddenFilter = compact && filtered.some((id) => SWAPPING.includes(id) && id !== swapped);
     const className = [
         'ag-theme-quartz-dark phx2-grid', compact && 'phx2-grid-compact', tiny && 'phx2-grid-tiny', hiddenFilter && 'phx2-grid-swap-filtered',
@@ -463,7 +494,7 @@ const ScoreGrid = forwardRef(function ScoreGrid({ fold: moreFold = NO_FOLD, colu
         <Box ref={box} className={className} w="full" onClick={swap}>
             {startColumns && (
                 <AgGridReact
-                    ref={ref}
+                    ref={agGrid}
                     columnDefs={startColumns}
                     defaultColDef={DEFAULT_COLUMN}
                     // room for the 40px step balls (smaller when compact)

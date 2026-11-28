@@ -64,8 +64,10 @@
 .phx2-root .phx2-grid .phx2-grid-near-next {
     padding-right: 6px;
 }
-.phx2-root .phx2-grid-compact .phx2-grid-near-next {
-    padding-right: 2px;
+/* except compact grids, where Grade shares its column with Plate (scoreGrid.jsx) rather than sitting beside it:
+   padded as Plate's cells are (ag-grid's own padding), so the art doesn't move when they're swapped */
+.phx2-root .phx2-grid-compact .ag-cell.phx2-grid-near-next {
+    padding-right: calc(var(--ag-cell-horizontal-padding) - 1px);
 }
 
 /* sorting by level then score shows "1"/"2" order badges in the headers, which squeeze the narrow
@@ -250,18 +252,20 @@
     height: 9px;
     right: -5px;
 }
-/* its header: the label and swap button centered over the cells, whichever way its wide header aligns */
+/* its header: the label from the left and the swap button at the right edge, whichever way its wide header
+   aligns, so neither moves with the label's width ("Grade" or "Plate") or its sort arrow */
 .phx2-root .phx2-grid .phx2-grid-swap {
     display: none;
 }
 .phx2-root .phx2-grid-compact .ag-header-cell:is([col-id="grade"], [col-id="plate"]) .ag-cell-label-container {
     flex-direction: row;
-    justify-content: center;
     gap: 2px;
 }
 .phx2-root .phx2-grid-compact .ag-header-cell:is([col-id="grade"], [col-id="plate"]) .ag-header-cell-label {
-    flex: 0 1 auto;
+    flex: 1 1 auto;
+    min-width: 0;
     flex-direction: row;
+    justify-content: flex-start;
 }
 .phx2-root .phx2-grid-compact .ag-header-cell:is([col-id="grade"], [col-id="plate"]) {
     padding-left: 4px;
@@ -272,8 +276,8 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
     padding: 0;
     border: 0;
     border-radius: 4px;
@@ -292,6 +296,24 @@
     color: #04a423;
     background: rgba(4, 164, 35, 0.18);
     box-shadow: inset 0 0 0 1px #04a423;
+}
+
+/* the Best 50's first column, # (UserTopFifty.jsx): plain numbers at the table's edge, so further in than other
+   cells, as other tables' edges look with the level ball there (art with room of its own). Not in the narrowest
+   grids, which have no room for it. */
+.phx2-root .phx2-grid:not(.phx2-grid-tiny) :is(.ag-cell, .ag-header-cell)[col-id="rank"] {
+    padding-left: 14px;
+}
+.phx2-root .phx2-grid-compact:not(.phx2-grid-tiny) :is(.ag-cell, .ag-header-cell)[col-id="rank"] {
+    padding-left: 10px;
+}
+/* and its last, Rating: right-aligned numbers, in from the table's edge as far as other tables' last column's
+   are (Score's, left-aligned in a wider cell): 50px on wide grids, 18px on compact ones */
+.phx2-root .phx2-grid .ag-cell[col-id="points"] {
+    padding-right: 48px;
+}
+.phx2-root .phx2-grid-compact:not(.phx2-grid-tiny) .ag-cell[col-id="points"] {
+    padding-right: 16px;
 }
 
 /* a centered column header (Recently Played's Judgments) */
