@@ -81,8 +81,9 @@ function Hero({ info, fifty, filter }) {
     );
 }
 
-// ---- the card's chart: the best 50 themselves, highest first, each in the color of the tier its points
-// reach x 50, with a line at the average a chart needs for the next tier (or title)
+// ---- the card's chart: the best 50 themselves, lowest first, each in the color of the tier its points
+// reach x 50, with a line at the average a chart needs for the next tier (or title), and along the bottom
+// which tier (or title) each run of bars reaches
 
 const TITLE_MILESTONES = { s: SINGLE_MILESTONES, d: DOUBLE_MILESTONES };
 // What a chart's points reach x 50, and its color: on All the tier, on Singles or Doubles the title (as their
@@ -102,8 +103,8 @@ function fade(color, alpha) {
     return color.replace(/^rgb\((.*)\)$/, `rgba($1, ${alpha})`);
 }
 
-// Lines across the chart at an average: the next milestone's (dashed, labelled above it on the right) and the
-// player's own (dotted, labelled below it on the left), so the two labels stay apart however close the lines
+// Lines across the chart at an average: the next milestone's (dashed, labelled above it) and the player's own
+// (dotted, labelled below it), both on the left over the lowest bars, so the labels stay apart however close the lines
 const averageLines = {
     id: 'averageLines',
     afterDatasetsDraw(chart, args, { lines = [] }) {
@@ -126,7 +127,8 @@ const averageLines = {
             ctx.globalAlpha = 1;
             ctx.font = '600 11px sans-serif';
             const width = ctx.measureText(label).width;
-            const x = below ? left + 4 : right - 4 - width;
+            // on the left, over the lowest bars (lowest first)
+            const x = left + 4;
             const top = below ? at + 3 : at - 3 - 15;
             ctx.fillStyle = 'rgba(20, 21, 24, 0.85)';
             ctx.fillRect(x - 4, top, width + 8, 15);
@@ -138,7 +140,119 @@ const averageLines = {
         }
     },
 };
-const FIFTY_PLUGINS = [averageLines];
+// The tier icons, loaded once for every chart: a chart drawn before one has loaded draws again when it has
+const ICONS = new Map();
+function iconImage(src, chart) {
+    let image = ICONS.get(src);
+    if (!image) {
+        image = new window.Image();
+        image.src = src;
+        ICONS.set(src, image);
+    }
+    if (!image.complete) {
+        image.addEventListener('load', () => chart.draw(), { once: true });
+    }
+    return image;
+}
+// Under the bars (lowest first, so the charts reaching each tier or title sit together): a bracket under each run
+// of them, in its color (├── ┤), with what it reaches in a gap at its middle, as the Rating column below shows
+// it: the tier's icon (All) or the title's level in its color ("[7]"; Singles, Doubles). Bigger runs first: a
+// marker that would run into one already drawn is left out (a run of a bar or two, on phones), its bracket still
+// showing the run; a run too narrow for a bracket beside its marker shows the marker alone. `row` is the room the
+// x axis leaves.
+const BRACKET_END = 4;
+const BRACKET_WIDTH = 2;
+const reachAxis = {
+    id: 'reachAxis',
+    afterDraw(chart, args, { groups = [], size = 24, row = 30 }) {
+        const { ctx, chartArea: { bottom }, scales: { x } } = chart;
+        const count = chart.data.labels.length;
+        if (!groups.length || !count) {
+            return;
+        }
+        const slot = (x.right - x.left) / count;
+        const edge = (i) => x.left + i * slot;
+        // whole pixels: the lines are 2px, so they sit on the pixel grid without a half-pixel blur
+        const middle = Math.round(bottom + row / 2);
+        ctx.save();
+        ctx.font = `700 ${size >= 28 ? 13 : 12}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        // where each marker goes, if it fits (worked out again each draw, as the chart's width can change)
+        groups.forEach((group) => { group.marker = null; });
+        const placed = [];
+        const bySize = [...groups].sort((a, b) => (b.end - b.start) - (a.end - a.start));
+        for (const group of bySize) {
+            if (!group.icon && !group.label) {
+                continue;
+            }
+            const center = (edge(group.start) + edge(group.end + 1)) / 2;
+            const width = group.icon ? size : ctx.measureText(group.label).width + 4;
+            const marker = { left: center - width / 2, right: center + width / 2, center };
+            if (!placed.some((p) => marker.left < p.right + 2 && marker.right > p.left - 2)) {
+                placed.push(marker);
+                group.marker = marker;
+            }
+        }
+        // the brackets, from the outer edge of a run's first bar to that of its last (each end's line inside them, so
+        // neighbours keep the bars' own gap), broken around their markers
+        const bars = chart.getDatasetMeta(0).data;
+        const barEdge = (i, side) => bars[i].x + (side * bars[i].width) / 2 - (side * BRACKET_WIDTH) / 2;
+        ctx.lineWidth = BRACKET_WIDTH;
+        ctx.lineCap = 'round';
+        for (const group of groups) {
+            const left = Math.round(barEdge(group.start, -1));
+            const right = Math.round(barEdge(group.end, 1));
+            // a run too narrow for the bracket to show beside its marker: the marker alone (a run whose marker
+            // didn't fit keeps its bracket, so it's still marked)
+            if (group.marker && !(group.marker.left - 3 > left && group.marker.right + 3 < right)) {
+                continue;
+            }
+            ctx.strokeStyle = fade(group.color, 0.75);
+            ctx.beginPath();
+            if (right - left < 2) {
+                ctx.moveTo(left, middle);
+                ctx.lineTo(left + 1, middle);
+            } else {
+                for (const at of [left, right]) {
+                    ctx.moveTo(at, middle - BRACKET_END);
+                    ctx.lineTo(at, middle + BRACKET_END);
+                }
+                const gap = group.marker;
+                if (gap) {
+                    ctx.moveTo(left, middle);
+                    ctx.lineTo(gap.left - 3, middle);
+                    ctx.moveTo(gap.right + 3, middle);
+                    ctx.lineTo(right, middle);
+                } else {
+                    ctx.moveTo(left, middle);
+                    ctx.lineTo(right, middle);
+                }
+            }
+            ctx.stroke();
+        }
+        // the markers over them
+        for (const group of groups) {
+            const { marker } = group;
+            if (!marker) {
+                continue;
+            }
+            if (group.icon) {
+                const image = iconImage(group.icon, chart);
+                if (image.complete && image.naturalWidth) {
+                    ctx.drawImage(image, marker.left, bottom + (row - size) / 2, size, size);
+                }
+            } else {
+                ctx.fillStyle = group.color;
+                ctx.fillText(group.label, marker.center, bottom + row / 2);
+            }
+        }
+        ctx.restore();
+    },
+};
+// the room under the bars for those markers, and the icons' size
+const REACH_ROW = { wide: { row: 40, size: 32 }, narrow: { row: 30, size: 24 } };
+const FIFTY_PLUGINS = [averageLines, reachAxis];
 // what the chart's called, short enough for phones: "TUSA: PUMBILITY", "TUSA: Singles PUMBILITY"
 const chartTitle = (player, filter, what) => `${player}: ${filter === 'both' ? '' : `${TYPE_NAMES[filter]} `}${what}`;
 
@@ -148,7 +262,28 @@ function FiftyChart({ fifty, filter, info, next, value }) {
     // and smaller numbers closer to it
     const narrow = useBreakpointValue({ base: true, md: false }) ?? false;
     const { data, options } = useMemo(() => {
-        const points = fifty.scores.map(scoreValue);
+        // lowest first: the 50th best on the left, the best on the right
+        const ordered = [...fifty.scores].reverse();
+        const points = ordered.map(scoreValue);
+        const rankAt = (i) => points.length - i;
+        // the runs of bars reaching the same tier (or title), and what marks each: the tier's icon, or the title's
+        // level ("[7]", "[M]" for MASTER) in its color
+        const groups = [];
+        points.forEach((v, i) => {
+            const reach = reachOf(v, filter);
+            const last = groups[groups.length - 1];
+            if (last && last.name === reach.name) {
+                last.end = i;
+                return;
+            }
+            const titleLevel = filter === 'both' ? null : (/LV\.(\d+)/.exec(reach.name)?.[1] ?? (reach.name === 'no title' ? null : 'M'));
+            groups.push({
+                name: reach.name, start: i, end: i, color: reach.color,
+                icon: filter === 'both' ? reach.icon : undefined,
+                label: titleLevel ? `[${titleLevel}]` : undefined,
+            });
+        });
+        const room = REACH_ROW[narrow ? 'narrow' : 'wide'];
         const average = next ? next.value / 50 : null;
         const own = value / 50;
         // from just under the lowest bar (or a line), so the differences between them show
@@ -177,22 +312,28 @@ function FiftyChart({ fifty, filter, info, next, value }) {
                             { value: own, label: `Your average: ${formatPumbility(own)}`, color: '#4ade80', dash: [2, 3], below: true },
                         ],
                     },
+                    reachAxis: { groups, ...room },
                     tooltip: {
                         callbacks: {
+                            // the chart's place in the best 50 (#1 the best), though the bars run lowest first
                             title: (items) => {
-                                const score = fifty.scores[items[0].dataIndex];
-                                return `#${items[0].dataIndex + 1} ${score.name}`;
+                                const score = ordered[items[0].dataIndex];
+                                return `#${rankAt(items[0].dataIndex)} ${score.name}`;
                             },
                             label: (item) => {
-                                const score = fifty.scores[item.dataIndex];
+                                const score = ordered[item.dataIndex];
                                 return ` ${score.type.toUpperCase()}${Number(score.level)} ${gradeLabel(score.grade)}: ${formatPumbility(item.raw)} (${reachOf(item.raw, filter).name})`;
                             },
                         },
                     },
                 },
                 scales: {
-                    // no numbers along the bottom (1 to 50, crowded on phones): the bars are the best 50, in order
-                    x: { ticks: { display: false }, grid: { display: false }, title: { display: true, text: 'Scores', color: TEXT } },
+                    // no numbers along the bottom (1 to 50, crowded on phones): the bars are the best 50, lowest first,
+                    // with room under them for what each run reaches (reachAxis), above the axis' title
+                    x: {
+                        ticks: { display: false }, grid: { display: false }, title: { display: true, text: 'Scores', color: TEXT },
+                        afterFit: (scale) => { scale.height += room.row; },
+                    },
                     y: {
                         min: Math.max(0, low), max: high, grid: { color: GRID },
                         ticks: { color: TEXT, font: { size: narrow ? 10 : 12 }, padding: narrow ? 2 : 3 },

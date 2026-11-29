@@ -170,11 +170,12 @@ export function PlayerTitle({ title, outline = '0.045em', lift = 0, ...props }) 
 // (tier * 5 + level), then ABYSS ABSOLUTE alone as pumbility_36 (00: no tier yet).
 // Syncs also record the icon number itself (pumbility.icon), which wins when present.
 // BRONZE is taken from its icon (copper around #ab5719), lightened to read as text on the dark
-// background. RED BERYL keeps its gem's red hue (#bf0303) but clearly lighter, so it doesn't blur
-// with the singles red (red.400) it often sits beside.
+// background. GOLD and RED BERYL share the other ladders' gold and red: the charts' gold (as the titles'
+// yellow) and the titles' red. One color per tier everywhere: the Overview's ladder, the PUMBILITY tab's bar,
+// the charts.
 const PUMBILITY_TIERS = [
-    ['BRONZE', '#d4843e'], ['SILVER', 'gray.300'], ['GOLD', 'yellow.300'], ['PLATINUM', 'teal.300'],
-    ['DIAMOND', 'blue.500'], ['RED BERYL', 'red.400'], ['ALEXANDRITE', 'purple.500'],
+    ['BRONZE', '#d4843e'], ['SILVER', 'gray.300'], ['GOLD', GRADE_COLORS.s], ['PLATINUM', 'teal.300'],
+    ['DIAMOND', 'blue.500'], ['RED BERYL', TITLE_GRADIENTS.col6[0]], ['ALEXANDRITE', 'purple.500'],
 ];
 const TOP_TIER = ['ABYSS ABSOLUTE', 'orange.200', 36];
 
@@ -298,9 +299,8 @@ const totalWeight = (segments) => segments.reduce((sum, segment) => sum + weight
 const segmentEnd = (segments, i) => (100 * totalWeight(segments.slice(0, i + 1))) / totalWeight(segments);
 
 // the ladders share their gold, teal and red: the charts' gold for GOLD and the titles' yellow (col3),
-// PLATINUM's teal for the titles' pale blue (col4), the titles' red (col6) for RED BERYL
+// PLATINUM's teal for the titles' pale blue (col4), the titles' red (col6) for RED BERYL (PUMBILITY_TIERS)
 const TITLE_LADDER_COLORS = { col3: GRADE_COLORS.s, col4: 'teal.300' };
-const TIER_LADDER_COLORS = { GOLD: GRADE_COLORS.s, 'RED BERYL': TITLE_GRADIENTS.col6[0] };
 
 // The title a chart's points reach x 50 along `milestones` (SINGLE_MILESTONES, DOUBLE_MILESTONES), in its
 // color on the title ladders, as a color a canvas can use
@@ -316,7 +316,7 @@ export function titleOfPoints(points, milestones) {
 // PUMBILITY: BRONZE to ALEXANDRITE, five levels each (ABYSS ABSOLUTE at the very end)
 export const PUMBILITY_LADDER = withStart(TIER_STARTS.slice(0, -1).map(([name, start], i) => {
     const end = TIER_STARTS[i + 1][1];
-    const color = TIER_LADDER_COLORS[name] || PUMBILITY_TIERS.find(([tier]) => tier === name)?.[1] || 'fg.muted';
+    const color = PUMBILITY_TIERS.find(([tier]) => tier === name)?.[1] || 'fg.muted';
     return { name, stops: [0, 1, 2, 3, 4, 5].map((l) => start + ((end - start) * l) / 5), colors: Array(5).fill(color) };
 }));
 
