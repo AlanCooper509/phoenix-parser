@@ -340,7 +340,7 @@ function LadderHero({ heading, rank, what, badge, value, progress, color, marker
     );
 }
 
-// "Rank #95", under a ladder; nothing for an unranked player (piugame lists the top 1,000, and shows "-" past that)
+// "Rank #95", under a ladder; nothing for an unranked player (piugame lists the top 7,000, and shows "-" past that)
 function RankLine({ rank, what }) {
     if (typeof rank !== 'number') {
         return null;

@@ -14,7 +14,7 @@ import { ERROR_400, ERROR_500, ERROR_503 } from './syncErrors.js';
 //     scores:    [{ name, jacket, type, level, score, stageBreak, grade, plate, firstPlayed }],
 //     pumbility: { tier, icon (piugame's pumbility_NN.png number), value, entries: [...] },
 //     ranking:   { all, singles, doubles } (the player's PUMBILITY ranking places: a number, or what the
-//                ranking page shows instead past its top 1,000; null if nothing),
+//                ranking page shows instead past its top 7,000; null if nothing),
 //     titles:    [name],
 //     recents:   [...],
 //     stats:     { ... }  (logged)

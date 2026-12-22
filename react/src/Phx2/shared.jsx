@@ -246,7 +246,7 @@ export function formatPumbility(value) {
 
 
 // A player's place in piugame's PUMBILITY ranking (overall, or `what`: "singles", "doubles"), as
-// "(#95)"; nothing for an unranked player (it lists the top 1,000, and shows "-" past that).
+// "(#95)"; nothing for an unranked player (it lists the top 7,000, and shows "-" past that).
 export function RankTag({ rank, what, ...props }) {
     if (typeof rank !== 'number') {
         return null;
